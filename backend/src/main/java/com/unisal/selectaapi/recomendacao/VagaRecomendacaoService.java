@@ -20,6 +20,7 @@ public class VagaRecomendacaoService {
     private final NamedParameterJdbcTemplate jdbc;
     private final EmbeddingProperties properties;
     private final EmbeddingSchemaInitializer schema;
+    private volatile boolean ordenacaoHabilitada = true;
 
     public VagaRecomendacaoService(NamedParameterJdbcTemplate jdbc,
             EmbeddingProperties properties,
@@ -30,7 +31,11 @@ public class VagaRecomendacaoService {
     }
 
     public boolean isAtiva() {
-        return properties.isEnabled() && schema.isAvailable();
+        return ordenacaoHabilitada && properties.isEnabled() && schema.isAvailable();
+    }
+
+    void definirOrdenacaoHabilitada(boolean habilitada) {
+        this.ordenacaoHabilitada = habilitada;
     }
 
     /**

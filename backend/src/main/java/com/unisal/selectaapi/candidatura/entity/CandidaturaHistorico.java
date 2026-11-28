@@ -61,6 +61,10 @@
         @Column(name = "autor_nome")
         private String autorNome;
 
+        /** Anotação da equipe da empresa. Nunca é enviada ao candidato. */
+        @Column(name = "nota_interna", columnDefinition = "TEXT")
+        private String notaInterna;
+
         @Column(name = "created_at", nullable = false, updatable = false)
         private Instant createdAt;
 
@@ -73,6 +77,7 @@
                 StatusCandidatura statusAnterior,
                 StatusCandidatura statusNovo,
                 String observacao,
+                String notaInterna,
                 UUID autorUserId,
                 String autorNome) {
             this.candidatura = candidatura;
@@ -81,8 +86,17 @@
             this.statusAnterior = statusAnterior;
             this.statusNovo = statusNovo;
             this.observacao = observacao;
+            this.notaInterna = notaInterna;
             this.autorUserId = autorUserId;
             this.autorNome = autorNome;
+        }
+
+        public String getNotaInterna() {
+            return notaInterna;
+        }
+
+        public void setNotaInterna(String notaInterna) {
+            this.notaInterna = notaInterna;
         }
 
         @PrePersist

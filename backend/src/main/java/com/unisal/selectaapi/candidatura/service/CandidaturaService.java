@@ -257,6 +257,7 @@ public class CandidaturaService {
                 salva.getStatus(),
                 salva.getStatus(),
                 dto.observacao(),
+                dto.notaInterna(),
                 autor.getId(),
                 autor.getName());
 
@@ -311,6 +312,7 @@ public class CandidaturaService {
                 statusAnterior,
                 dto.status(),
                 dto.motivo(),
+                dto.notaInterna(),
                 autor.getId(),
                 autor.getName());
 
@@ -391,6 +393,19 @@ public class CandidaturaService {
             String observacao,
             UUID autorUserId,
             String autorNome) {
+        registrarHistorico(candidatura, etapaAnterior, etapaNova, statusAnterior, statusNovo,
+                observacao, null, autorUserId, autorNome);
+    }
+
+    private void registrarHistorico(Candidatura candidatura,
+            TipoDeEtapa etapaAnterior,
+            TipoDeEtapa etapaNova,
+            StatusCandidatura statusAnterior,
+            StatusCandidatura statusNovo,
+            String observacao,
+            String notaInterna,
+            UUID autorUserId,
+            String autorNome) {
 
         var registro = new CandidaturaHistorico(
                 candidatura,
@@ -398,11 +413,16 @@ public class CandidaturaService {
                 etapaNova,
                 statusAnterior,
                 statusNovo,
-                observacao,
+                textoOuNull(observacao),
+                textoOuNull(notaInterna),
                 autorUserId,
                 autorNome);
 
         historicoRepository.save(registro);
+    }
+
+    private static String textoOuNull(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
     }
 
     private User buscarUsuario(UUID userId) {

@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-import com.unisal.selectaapi.candidatura.entity.EtapaProcesso;
 import com.unisal.selectaapi.vagas.VagaRole;
 import com.unisal.selectaapi.vagas.entity.ModalidadeVaga;
 
@@ -32,7 +31,6 @@ public record CreateVagaDto(
     @NotBlank(message = "O campo 'beneficios' é obrigatório")
     String beneficios,
 
-    @NotNull(message = "O campo 'companyProfileId' é obrigatório")
     UUID companyProfileId,
 
     @NotNull(message = "O campo 'categoria' é obrigatório")

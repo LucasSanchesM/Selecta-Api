@@ -119,6 +119,7 @@ public class EmbeddingTextBuilder {
         return truncate(text.toString().trim(), MAX_TOTAL_CHARS);
     }
 
+
     private static LocalDate nullSafe(LocalDate date) {
         return date == null ? LocalDate.EPOCH : date;
     }

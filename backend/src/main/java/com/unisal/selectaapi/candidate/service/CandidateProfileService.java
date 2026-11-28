@@ -62,6 +62,36 @@ public class CandidateProfileService {
         this.eventPublisher = eventPublisher;
     }
 
+    /**
+     * Garante que o candidato tenha um perfil logo após o login social.
+     * Cria um perfil vazio (com a foto do provedor) se ainda não existir; se já existir
+     * e estiver sem foto, copia o avatar do usuário. Não altera os demais campos.
+     *
+     * @return true quando o perfil foi criado agora (primeiro acesso do candidato)
+     */
+    @Transactional
+    public boolean ensureProfileWithAvatar(User user) {
+        String avatar = user.getAvatarUrl() == null || user.getAvatarUrl().isBlank()
+                ? null
+                : user.getAvatarUrl().trim();
+
+        var existing = candidateProfileRepository.findByUserId(user.getId());
+        if (existing.isPresent()) {
+            CandidateProfile profile = existing.get();
+            boolean semFoto = profile.getProfileImageUrl() == null || profile.getProfileImageUrl().isBlank();
+            if (semFoto && avatar != null) {
+                profile.setProfileImageUrl(avatar);
+                candidateProfileRepository.save(profile);
+            }
+            return false;
+        }
+
+        CandidateProfile profile = new CandidateProfile(user);
+        profile.setProfileImageUrl(avatar);
+        candidateProfileRepository.save(profile);
+        return true;
+    }
+
     @Transactional
     public void createRegistrationProfile(User user, String headline, String city, String state) {
         var profile = new CandidateProfile(user);

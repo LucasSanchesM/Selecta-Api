@@ -49,7 +49,7 @@ public abstract class CandidaturaEmailTemplate implements EmailTemplate {
     }
 
     protected String saudacao(String texto) {
-        return "Olá, " + request.candidatoNome() + ". " + texto;
+        return "Olá, " + escape(request.candidatoNome()) + ". " + texto;
     }
 
     /** Parágrafo "{empresa} <acao> a vaga <vaga>.", com os valores escapados. */
@@ -85,17 +85,15 @@ public abstract class CandidaturaEmailTemplate implements EmailTemplate {
 
         return """
                 <div style="
-                    background-color: #F5F3FF;
-                    border: 1px solid #DDD6FE;
-                    border-top: 4px solid #7C3AED;
+                    background-color: #F5F7F9;
                     border-radius: 16px;
-                    padding: 32px 24px;
+                    padding: 28px 24px;
                     margin: 8px 0 24px 0;
                     text-align: center;
                 ">
-                    <p style="margin:0 0 8px 0; color:#6D28D9; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em;">Convite de reunião</p>
-                    <p style="margin:0 0 12px 0; color:#222222; font-size:18px; line-height:26px; font-weight:600;">%s</p>
-                    <p style="margin:0 0 20px 0; color:#686868; font-size:14px; line-height:22px;">%s · %s minutos</p>
+                    <p style="margin:0 0 8px 0; color:#6C6C6C; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em;">Convite de reunião</p>
+                    <p style="margin:0 0 12px 0; color:#202020; font-size:18px; line-height:26px; font-weight:700;">%s</p>
+                    <p style="margin:0 0 20px 0; color:#6C6C6C; font-size:13px; line-height:19px;">%s · %s minutos</p>
                     %s
                 </div>
                 """.formatted(

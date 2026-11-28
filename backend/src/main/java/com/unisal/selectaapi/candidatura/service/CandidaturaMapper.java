@@ -76,20 +76,27 @@ public class CandidaturaMapper {
 
         return new CandidaturaDetalheResponse(
                 toResponse(candidatura, feedbacks.size(), companyView),
-                historico.stream().map(this::toHistoricoResponse).toList(),
+                historico.stream().map(item -> toHistoricoResponse(item, companyView)).toList(),
                 feedbacks.stream().map(this::toFeedbackResponse).toList(),
                 agendamentos.stream().map(this::toAgendamentoResponse).toList());
     }
 
-    public HistoricoResponse toHistoricoResponse(CandidaturaHistorico historico) {
+    /**
+     * @param companyView quando false (candidato), a nota interna é omitida.
+     */
+    public HistoricoResponse toHistoricoResponse(CandidaturaHistorico historico, boolean companyView) {
+        var etapaAnterior = historico.getEtapaAnterior();
+        var etapaNova = historico.getEtapaNova();
         return new HistoricoResponse(
                 historico.getId(),
-                historico.getEtapaAnterior(),
-                historico.getEtapaNova(),
-                historico.getEtapaNova().getNome(),
+                etapaAnterior != null ? etapaAnterior.getId() : null,
+                etapaAnterior != null ? etapaAnterior.getNome() : null,
+                etapaNova.getId(),
+                etapaNova.getNome(),
                 historico.getStatusAnterior(),
                 historico.getStatusNovo(),
                 historico.getObservacao(),
+                companyView ? historico.getNotaInterna() : null,
                 historico.getAutorNome(),
                 historico.getCreatedAt());
     }

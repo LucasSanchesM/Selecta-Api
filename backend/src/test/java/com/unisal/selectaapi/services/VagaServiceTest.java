@@ -1,8 +1,8 @@
 package com.unisal.selectaapi.services;
 
-import com.unisal.selectaapi.candidatura.entity.EtapaProcesso;
 import com.unisal.selectaapi.company.entity.CompanyProfile;
 import com.unisal.selectaapi.company.repository.CompanyProfileRepository;
+import com.unisal.selectaapi.company.service.CompanyMemberService;
 import com.unisal.selectaapi.exception.BusinessException;
 import com.unisal.selectaapi.geo.EnderecoDto;
 import com.unisal.selectaapi.geo.GeoCodingService;
@@ -11,6 +11,8 @@ import com.unisal.selectaapi.vagas.repository.VagaRepository;
 import com.unisal.selectaapi.vagas.VagaRole;
 import com.unisal.selectaapi.vagas.dto.CreateVagaDto;
 import com.unisal.selectaapi.vagas.entity.ModalidadeVaga;
+import com.unisal.selectaapi.vagas.entity.TipoDeEtapa;
+import com.unisal.selectaapi.vagas.repository.TipoDeEtapaRepository;
 import com.unisal.selectaapi.vagas.entity.Vaga;
 import com.unisal.selectaapi.vagas.services.VagaService;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,11 +28,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +52,14 @@ public class VagaServiceTest {
     @Mock
     private GeoCodingService geoCodingService;
 
+    @Mock
+    private CompanyMemberService companyMemberService;
+
+    @Mock
+    private TipoDeEtapaRepository tipoDeEtapaRepository;
+
+    private final UUID usuarioEmpresa = UUID.randomUUID();
+
     @InjectMocks
     private VagaService vagaService;
 
@@ -65,251 +74,117 @@ public class VagaServiceTest {
 
     @Nested
     class CreateVaga {
-
-        //Pra facilitar vou utilizar esses registros de empresa e dto quando necessário nos testes
         private CompanyProfile empresa;
-        private CreateVagaDto dto;
+        private TipoDeEtapa inscricao;
+        private TipoDeEtapa encerrada;
+
         @BeforeEach
-        void setUp(){
-            var id = UUID.randomUUID();
+        void setUp() {
             empresa = new CompanyProfile();
-            empresa.setId(id);
+            empresa.setId(UUID.randomUUID());
             empresa.setCompanyName("Empresa Teste LTDA");
-            empresa.setCnpj("12345678000199");
-            empresa.setDescription("Descrição da empresa teste");
-            empresa.setIndustry("Tecnologia");
-            empresa.setWebsite("https://empresateste.com");
-            empresa.setCity("São Paulo");
-            empresa.setState("SP");
-            empresa.setLogoUrl("https://empresateste.com/logo.png");
-            empresa.setLatitude(-23.5505);
-            empresa.setLongitude(-46.6333);
-
-            dto = new CreateVagaDto(
-                    "Desenvolvedor Backend Java",
-                    new BigDecimal("5000.00"),
-                    2,
-                    "Vaga para desenvolvedor backend com experiência em Spring Boot",
-                    "Vale alimentação, plano de saúde, home office",
-                    id,
-                    VagaRole.DESENVOLVIMENTO_SOFTWARE,
-                    ModalidadeVaga.PRESENCIAL,
-                    -23.5505,
-                    -46.6333,
-                    List.of(EtapaProcesso.ENTREVISTA_TECNICA, EtapaProcesso.ENTREVISTA_RH)
-            );
+            inscricao = etapaDoSistema("INSCRICAO");
+            encerrada = etapaDoSistema("ENCERRADA");
         }
 
         @Test
-        @DisplayName("Should create a vaga successfully")
-        void shouldCreateAVagaSuccessfully(){
-            //===== ARRANGE =======
-            var input = dto;
-            doReturn(Optional.of(empresa)).when(companyProfileRepository).findById(input.companyProfileId());
-            var endereco = new EnderecoDto("Lorena", "SP");
-            doReturn(endereco).when(geoCodingService).retornarEndereco(input.latitude(), input.longitude());
-            when(vagaRepository.save(any(Vaga.class))).thenAnswer(chamado ->{
-               return chamado.getArgument(0);
-            });
+        void criaVagaNaEmpresaDoUsuarioComEtapasPersonalizadas() {
+            var entrevista = etapaDoSistema("ENTREVISTA_RH");
+            var triagem = etapaDoSistema("TRIAGEM");
+            var input = dto(empresa.getId(), List.of(entrevista.getId(), triagem.getId()));
+            prepararCriacao();
+            when(tipoDeEtapaRepository.findAllById(input.etapasId())).thenReturn(List.of(triagem, entrevista));
+            when(vagaRepository.save(any(Vaga.class))).thenAnswer(chamada -> chamada.getArgument(0));
 
-            //===== ACT =======
-            var response = vagaService.createVaga(input);
+            var response = vagaService.createVaga(usuarioEmpresa, input);
 
-            //===== ASSERT =======
-            //Verifica se busca por empresa foi feita e captura id usado pra chamado
-            verify(companyProfileRepository, times(1)).findById(uuidArgumentCaptor.capture());
-            //Assegura que id usado para busca de empresa é o mesmo passado nos parametros
-            assertEquals(input.companyProfileId(), uuidArgumentCaptor.getValue());
-
-            //Assegura que busca por endereco foi chamado
-            verify(geoCodingService, times(1)).retornarEndereco(doubleArgumentCaptor.capture(), doubleArgumentCaptor.capture());
-            var listOfDoubles = doubleArgumentCaptor.getAllValues();//index 0 -> latitude && index 1 -> longitude
-            //Verifica se valores utilizados para busca de endeço bate com o inserido no metodo
-            assertEquals(input.latitude(), listOfDoubles.get(0));
-            assertEquals(input.longitude(), listOfDoubles.get(1));
-
-            //Verifica que informaçoes foram salvas
-            verify(vagaRepository, times(1)).save(vagaArgumentCaptor.capture());
-            var vagaCaptured = vagaArgumentCaptor.getValue();
-            //Assegura que o foi salvo no banco bate com o inserido no metodo
-            assertEquals(input.titulo(), vagaCaptured.getTitulo());
-            assertEquals(input.salario(), vagaCaptured.getSalario());
-            assertEquals(input.descricao(), vagaCaptured.getDescricao());
-            assertEquals(input.beneficios(), vagaCaptured.getBeneficios());
-            assertEquals(input.companyProfileId(), vagaCaptured.getEmpresa().getId());
-            assertEquals(input.categoria(), vagaCaptured.getCategoria());
-            assertEquals(input.modalidade(), vagaCaptured.getModalidade());
-            assertEquals(input.latitude(), vagaCaptured.getLatitude());
-            assertEquals(input.longitude(), vagaCaptured.getLongitude());
-            assertEquals(input.etapas().size(), vagaCaptured.getEtapas().size());
-
-            //Pega lista de etapas salva no banco
-            var etapas = vagaCaptured.getEtapas().stream().map(etapa -> etapa.getEtapa()).toList();
-
-            assertEquals(input.etapas(), etapas);
-
-            //Verifica se cidade e estado salvo sao os corretos
-            assertEquals("Lorena", vagaCaptured.getCidade());
-            assertEquals("SP", vagaCaptured.getEstado());
-
-
-            //Assegura que o foi retornado bate com o inserido no metodo
+            verify(vagaRepository).save(vagaArgumentCaptor.capture());
+            var persistida = vagaArgumentCaptor.getValue();
+            assertSame(empresa, persistida.getEmpresa());
             assertEquals(input.titulo(), response.titulo());
             assertEquals(input.salario(), response.salario());
+            assertEquals(input.quantidadeVagas(), response.quantidadeVagas());
             assertEquals(input.descricao(), response.descricao());
             assertEquals(input.beneficios(), response.beneficios());
-            assertEquals(input.companyProfileId(), response.companyProfileId());
+            assertEquals(empresa.getId(), response.companyProfileId());
             assertEquals(input.categoria(), response.categoria());
             assertEquals(input.modalidade(), response.modalidade());
             assertEquals(input.latitude(), response.latitude());
             assertEquals(input.longitude(), response.longitude());
-
+            assertEquals("Lorena", response.cidade());
+            assertEquals("SP", response.estado());
+            assertEquals(List.of(inscricao.getId(), entrevista.getId(), triagem.getId(), encerrada.getId()),
+                    response.etapas().stream().map(etapa -> etapa.etapaId()).toList());
         }
 
         @Test
-        @DisplayName("Should not create a vaga when company don't exist")
-        void shouldNotCreateAVagaWhenCompanyDontExist(){
-            //===== ARRANGE =======
-            var input = dto;
-            doReturn(Optional.empty()).when(companyProfileRepository).findById(input.companyProfileId());
+        void resolveEmpresaPeloUsuarioQuandoIdNaoForInformado() {
+            var triagem = etapaDoSistema("TRIAGEM");
+            prepararCriacao();
+            when(tipoDeEtapaRepository.findAllSystemEtapas()).thenReturn(List.of(encerrada, triagem, inscricao));
+            when(vagaRepository.save(any(Vaga.class))).thenAnswer(chamada -> chamada.getArgument(0));
 
-            //===== ACT =======
-            var response = assertThrows(BusinessException.class, ()-> vagaService.createVaga(input));
+            var response = vagaService.createVaga(usuarioEmpresa, dto(null, List.of()));
 
-            //===== ASSERT =======
-            //Garante que nenhuma info foi salva no banco de dados
-            verify(vagaRepository, never()).save(any(Vaga.class));
-
-            //Assegura que busca por empresas foi feito
-            verify(companyProfileRepository, times(1)).findById(uuidArgumentCaptor.capture());
-            //Verifica que id usado busca por empresa é o mesmo presente no dto de input
-            assertEquals(input.companyProfileId(), uuidArgumentCaptor.getValue());
-            assertEquals("Empresa não encontrada com o id: " + uuidArgumentCaptor.getValue(), response.getMessage());
-
+            assertEquals(empresa.getId(), response.companyProfileId());
+            assertEquals(List.of(inscricao.getId(), triagem.getId(), encerrada.getId()),
+                    response.etapas().stream().map(etapa -> etapa.etapaId()).toList());
         }
 
         @Test
-        @DisplayName("Should not create a vaga when etapa contain incrição or contratação")
-        void shouldNotCreateAVagaWhenEtapaContainIncricaoOrContratacao(){
-            //===== ARRANGE =======
-            var input = new CreateVagaDto(
-                    "Desenvolvedor Backend Java",
-                    new BigDecimal("5000.00"),
-                    2,
-                    "Vaga para desenvolvedor backend com experiência em Spring Boot",
-                    "Vale alimentação, plano de saúde, home office",
-                    dto.companyProfileId(),
-                    VagaRole.DESENVOLVIMENTO_SOFTWARE,
-                    ModalidadeVaga.PRESENCIAL,
-                    -23.5505,
-                    -46.6333,
-                     List.of(EtapaProcesso.INSCRICAO, EtapaProcesso.ENTREVISTA_RH, EtapaProcesso.CONTRATACAO)
-            );
-            doReturn(Optional.of(empresa)).when(companyProfileRepository).findById(input.companyProfileId());
-            var endereco = new EnderecoDto("Lorena", "SP");
-            doReturn(endereco).when(geoCodingService).retornarEndereco(input.latitude(), input.longitude());
+        void rejeitaEmpresaDiferenteDaContaAutenticada() {
+            var input = dto(UUID.randomUUID(), List.of());
+            when(companyMemberService.pegarCompanyPeloUserId(usuarioEmpresa)).thenReturn(empresa);
 
-            //===== ACT =======
-            var response = assertThrows(BusinessException.class, ()-> vagaService.createVaga(input));
+            var erro = assertThrows(BusinessException.class, () -> vagaService.createVaga(usuarioEmpresa, input));
 
-            //===== ASSERT =======
-            verify(companyProfileRepository, times(1)).findById(uuidArgumentCaptor.capture());
-            assertEquals(input.companyProfileId(), uuidArgumentCaptor.getValue());
-
-            verify(geoCodingService, times(1)).retornarEndereco(doubleArgumentCaptor.capture(), doubleArgumentCaptor.capture());
-            var listOfDoubles = doubleArgumentCaptor.getAllValues();
-
-            assertEquals(dto.latitude(), listOfDoubles.get(0));
-            assertEquals(dto.longitude(), listOfDoubles.get(1));
-
-            verify(vagaRepository, never()).save(any(Vaga.class));
-
-            assertEquals("A vaga deve possuir etapas configuráveis distintas, sem INSCRICAO ou CONTRATACAO", response.getMessage());
-
-
+            assertEquals(HttpStatus.FORBIDDEN, erro.getStatus());
+            verifyNoInteractions(vagaRepository, geoCodingService);
         }
 
         @Test
-        @DisplayName("Should create a vaga successfully when etapas is blank")
-        void shouldCreateAVagaSuccessfullyWhenEtapasIsBlank(){
-            var input = new CreateVagaDto(
-                    "Desenvolvedor Backend Java",
-                    new BigDecimal("5000.00"),
-                    2,
-                    "Vaga para desenvolvedor backend com experiência em Spring Boot",
-                    "Vale alimentação, plano de saúde, home office",
-                    dto.companyProfileId(),
-                    VagaRole.DESENVOLVIMENTO_SOFTWARE,
-                    ModalidadeVaga.PRESENCIAL,
-                    -23.5505,
-                    -46.6333,
-                    Collections.emptyList()
-            );
-            doReturn(Optional.of(empresa)).when(companyProfileRepository).findById(input.companyProfileId());
-            var endereco = new EnderecoDto("Lorena", "SP");
-            doReturn(endereco).when(geoCodingService).retornarEndereco(input.latitude(), input.longitude());
-            when(vagaRepository.save(any(Vaga.class))).thenAnswer(chamado ->{
-                return chamado.getArgument(0);
-            });
+        void naoCriaVagaSeUsuarioNaoTemEmpresa() {
+            var input = dto(empresa.getId(), List.of());
+            when(companyMemberService.pegarCompanyPeloUserId(usuarioEmpresa))
+                    .thenThrow(new BusinessException(HttpStatus.NOT_FOUND, "Conta sem empresa"));
 
-            //===== ACT =======
-            var response = vagaService.createVaga(input);
+            var erro = assertThrows(BusinessException.class, () -> vagaService.createVaga(usuarioEmpresa, input));
 
-            //===== ASSERT =======
-            //Verifica se busca por empresa foi feita e captura id usado pra chamado
-            verify(companyProfileRepository, times(1)).findById(uuidArgumentCaptor.capture());
-            //Assegura que id usado para busca de empresa é o mesmo passado nos parametros
-            assertEquals(input.companyProfileId(), uuidArgumentCaptor.getValue());
-
-            //Assegura que busca por endereco foi chamado
-            verify(geoCodingService, times(1)).retornarEndereco(doubleArgumentCaptor.capture(), doubleArgumentCaptor.capture());
-            var listOfDoubles = doubleArgumentCaptor.getAllValues();//index 0 -> latitude && index 1 -> longitude
-            //Verifica se valores utilizados para busca de endeço bate com o inserido no metodo
-            assertEquals(input.latitude(), listOfDoubles.get(0));
-            assertEquals(input.longitude(), listOfDoubles.get(1));
-
-            //Verifica que informaçoes foram salvas
-            verify(vagaRepository, times(1)).save(vagaArgumentCaptor.capture());
-            var vagaCaptured = vagaArgumentCaptor.getValue();
-            //Assegura que o foi salvo no banco bate com o inserido no metodo
-            assertEquals(input.titulo(), vagaCaptured.getTitulo());
-            assertEquals(input.salario(), vagaCaptured.getSalario());
-            assertEquals(input.descricao(), vagaCaptured.getDescricao());
-            assertEquals(input.beneficios(), vagaCaptured.getBeneficios());
-            assertEquals(input.companyProfileId(), vagaCaptured.getEmpresa().getId());
-            assertEquals(input.categoria(), vagaCaptured.getCategoria());
-            assertEquals(input.modalidade(), vagaCaptured.getModalidade());
-            assertEquals(input.latitude(), vagaCaptured.getLatitude());
-            assertEquals(input.longitude(), vagaCaptured.getLongitude());
-
-            //Pega lista de etapas salva no banco
-            var etapas = vagaCaptured.getEtapas().stream().map(etapa -> etapa.getEtapa()).toList();
-
-            var etapasPadrao = List.of( EtapaProcesso.TRIAGEM,
-                                        EtapaProcesso.ENTREVISTA_RH,
-                                        EtapaProcesso.TESTE_TECNICO,
-                                        EtapaProcesso.ENTREVISTA_TECNICA,
-                                        EtapaProcesso.PROPOSTA);
-            assertEquals(etapasPadrao, etapas);
-
-            //Verifica se cidade e estado salvo sao os corretos
-            assertEquals("Lorena", vagaCaptured.getCidade());
-            assertEquals("SP", vagaCaptured.getEstado());
-
-
-            //Assegura que o foi retornado bate com o inserido no metodo
-            assertEquals(input.titulo(), response.titulo());
-            assertEquals(input.salario(), response.salario());
-            assertEquals(input.descricao(), response.descricao());
-            assertEquals(input.beneficios(), response.beneficios());
-            assertEquals(input.companyProfileId(), response.companyProfileId());
-            assertEquals(input.categoria(), response.categoria());
-            assertEquals(input.modalidade(), response.modalidade());
-            assertEquals(input.latitude(), response.latitude());
-            assertEquals(input.longitude(), response.longitude());
-
+            assertEquals(HttpStatus.NOT_FOUND, erro.getStatus());
+            verifyNoInteractions(vagaRepository, geoCodingService);
         }
 
+        @Test
+        void rejeitaEtapasDuplicadas() {
+            var etapaId = UUID.randomUUID();
+            prepararCriacao();
+
+            var erro = assertThrows(BusinessException.class,
+                    () -> vagaService.createVaga(usuarioEmpresa, dto(empresa.getId(), List.of(etapaId, etapaId))));
+
+            assertEquals(HttpStatus.BAD_REQUEST, erro.getStatus());
+            verifyNoInteractions(vagaRepository);
+        }
+
+        private void prepararCriacao() {
+            when(companyMemberService.pegarCompanyPeloUserId(usuarioEmpresa)).thenReturn(empresa);
+            when(geoCodingService.retornarEndereco(-23.5505, -46.6333)).thenReturn(new EnderecoDto("Lorena", "SP"));
+            when(tipoDeEtapaRepository.findByCodigoAndCompanyProfileIsNull("INSCRICAO")).thenReturn(Optional.of(inscricao));
+            when(tipoDeEtapaRepository.findByCodigoAndCompanyProfileIsNull("ENCERRADA")).thenReturn(Optional.of(encerrada));
+        }
+
+        private CreateVagaDto dto(UUID empresaId, List<UUID> etapas) {
+            return new CreateVagaDto("Desenvolvedor Backend Java", new BigDecimal("5000.00"), 2,
+                    "Desenvolvimento com Spring Boot", "Vale-alimentação e plano de saúde", empresaId,
+                    VagaRole.DESENVOLVIMENTO_SOFTWARE, ModalidadeVaga.PRESENCIAL, -23.5505, -46.6333, etapas);
+        }
+
+        private TipoDeEtapa etapaDoSistema(String codigo) {
+            var etapa = new TipoDeEtapa(null, codigo, "");
+            etapa.setId(UUID.randomUUID());
+            etapa.setCodigo(codigo);
+            return etapa;
+        }
     }
 
     @Nested
@@ -580,6 +455,7 @@ public class VagaServiceTest {
             empresa.setCompanyName("Empresa X");
             empresa.setCnpj("12345678000199");
             empresa.setLogoUrl("https://exemplo.com/logo.png");
+            when(companyMemberService.pegarCompanyPeloUserId(usuarioEmpresa)).thenReturn(empresa);
 
             vagaId = UUID.randomUUID();
             vaga = new Vaga();
@@ -618,7 +494,7 @@ public class VagaServiceTest {
             //===== ARRANGE =======
             var inputId = vagaId;
             var inputDto = dto;
-            doReturn(Optional.of(vaga)).when(vagaRepository).findById(inputId);
+            doReturn(Optional.of(vaga)).when(vagaRepository).findByIdAndEmpresaId(inputId, empresa.getId());
             var endereco = new EnderecoDto("Lorena", "SP");
             doReturn(endereco).when(geoCodingService).retornarEndereco(inputDto.latitude(), inputDto.longitude());
             when(vagaRepository.save(any(Vaga.class))).thenAnswer(chamado ->{
@@ -626,10 +502,10 @@ public class VagaServiceTest {
             });
 
             //===== ACT =======
-            var response = vagaService.updateVaga(inputId, inputDto);
+            var response = vagaService.updateVaga(usuarioEmpresa, inputId, inputDto);
 
             //===== ASSERT =======
-            verify(vagaRepository, times(1)).findById(uuidArgumentCaptor.capture());
+            verify(vagaRepository, times(1)).findByIdAndEmpresaId(uuidArgumentCaptor.capture(), eq(empresa.getId()));
             assertEquals(inputId, uuidArgumentCaptor.getValue());
 
             verify(geoCodingService, times(1)).retornarEndereco(doubleArgumentCaptor.capture(), doubleArgumentCaptor.capture());
@@ -673,24 +549,25 @@ public class VagaServiceTest {
         }
 
         @Test
-        @DisplayName("Should not update a vaga when vagaId dont exist")
-        void shouldNotUpdateAVagaWhenVagaIdDontExist(){
+        @DisplayName("Should not update a job from another company")
+        void shouldNotUpdateAJobFromAnotherCompany(){
             //===== ARRANGE =======
             var inputId = vagaId;
             var inputDto = dto;
-            doReturn(Optional.empty()).when(vagaRepository).findById(inputId);
+            doReturn(Optional.empty()).when(vagaRepository).findByIdAndEmpresaId(inputId, empresa.getId());
 
             //===== ACT =======
-            var response = assertThrows(BusinessException.class, ()->vagaService.updateVaga(inputId, inputDto));
+            var response = assertThrows(BusinessException.class, ()->vagaService.updateVaga(usuarioEmpresa, inputId, inputDto));
 
             //===== ASSERT =======
-            verify(vagaRepository, times(1)).findById(uuidArgumentCaptor.capture());
+            verify(vagaRepository, times(1)).findByIdAndEmpresaId(uuidArgumentCaptor.capture(), eq(empresa.getId()));
             assertEquals(inputId, uuidArgumentCaptor.getValue());
 
             //Verifica que nenhuma chamada a mais foi feito apos o erro
             verify(geoCodingService, never()).retornarEndereco(anyDouble(), anyDouble());
             verify(vagaRepository, never()).save(any(Vaga.class));
 
+            assertEquals(HttpStatus.NOT_FOUND, response.getStatus());
             assertEquals("Vaga não encontrada", response.getMessage());
         }
     }
@@ -707,6 +584,7 @@ public class VagaServiceTest {
             empresa.setCompanyName("Empresa X");
             empresa.setCnpj("12345678000199");
             empresa.setLogoUrl("https://exemplo.com/logo.png");
+            when(companyMemberService.pegarCompanyPeloUserId(usuarioEmpresa)).thenReturn(empresa);
 
             vagaId = UUID.randomUUID();
             vaga = new Vaga();
@@ -732,13 +610,13 @@ public class VagaServiceTest {
         void shouldDeleteAVagaWithSuccess(){
             //===== ARRANGE =======
             var input = vagaId;
-            doReturn(Optional.of(vaga)).when(vagaRepository).findById(input);
+            doReturn(Optional.of(vaga)).when(vagaRepository).findByIdAndEmpresaId(input, empresa.getId());
 
             //===== ACT =======
-            vagaService.deleteVaga(input);
+            vagaService.deleteVaga(usuarioEmpresa, input);
 
             //===== ASSERT =======
-            verify(vagaRepository, times(1)).findById(uuidArgumentCaptor.capture());
+            verify(vagaRepository, times(1)).findByIdAndEmpresaId(uuidArgumentCaptor.capture(), eq(empresa.getId()));
 
             verify(vagaRepository, times(1)).delete(vagaArgumentCaptor.capture());
             var vagaCaptured= vagaArgumentCaptor.getValue();
@@ -748,18 +626,19 @@ public class VagaServiceTest {
         }
 
         @Test
-        @DisplayName("Should not delete a vaga when vagaId dont exist")
-        void shouldNotDeleteAVagaWhenVagaIdDontExist(){
+        @DisplayName("Should not delete a job from another company")
+        void shouldNotDeleteAJobFromAnotherCompany(){
             //===== ARRANGE =======
             var input = vagaId;
-            doReturn(Optional.empty()).when(vagaRepository).findById(input);
+            doReturn(Optional.empty()).when(vagaRepository).findByIdAndEmpresaId(input, empresa.getId());
 
             //===== ACT =======
-            var response = assertThrows(BusinessException.class, ()->vagaService.deleteVaga(input));
+            var response = assertThrows(BusinessException.class, ()->vagaService.deleteVaga(usuarioEmpresa, input));
 
             //===== ASSERT =======
-            verify(vagaRepository, times(1)).findById(uuidArgumentCaptor.capture());
+            verify(vagaRepository, times(1)).findByIdAndEmpresaId(uuidArgumentCaptor.capture(), eq(empresa.getId()));
             verify(vagaRepository, never()).delete(any(Vaga.class));
+            assertEquals(HttpStatus.NOT_FOUND, response.getStatus());
             assertEquals("Vaga não encontrada", response.getMessage());
 
         }

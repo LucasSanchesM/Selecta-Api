@@ -29,12 +29,15 @@ spring:
 
   jpa:
     defer-datasource-initialization: true
-    show-sql: true
+    show-sql: ${SHOW_SQL:false}
     hibernate:
       ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
+        # Carrega relações LAZY em lote (WHERE id IN (...)) em vez de uma consulta por item.
+        # Reduz o N+1 de tipos_de_etapas, company_profiles, job_stages e meta tags.
+        default_batch_fetch_size: 100
   sql:
     init:
       mode: always
@@ -109,7 +112,9 @@ openai:
     model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
 
 recomendacao:
+  demo:
+    secret: ${RECOMENDACAO_DEMO_SECRET:}
   reconcile:
     initial-delay-ms: 60000
-    interval-ms: 600000
+    interval-ms: 604800000
     batch-size: 100

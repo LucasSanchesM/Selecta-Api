@@ -24,8 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.unisal.selectaapi.company.entity.CompanyProfile;
-import com.unisal.selectaapi.candidatura.entity.EtapaProcesso;
 import com.unisal.selectaapi.company.repository.CompanyProfileRepository;
+import com.unisal.selectaapi.company.service.CompanyMemberService;
 
 import com.unisal.selectaapi.exception.BusinessException;
 import com.unisal.selectaapi.geo.GeoCodingService;
@@ -56,16 +56,19 @@ public class VagaService {
     private final VagaRecomendacaoService recomendacaoService;
     private final TransactionTemplate readOnlyTx;
     private final TipoDeEtapaRepository tipoDeEtapaRepository;
+    private final CompanyMemberService companyMemberService;
 
     public VagaService(VagaRepository vagaRepository, CompanyProfileRepository companyProfileRepository,
                        GeoCodingService geoCodingService, ApplicationEventPublisher eventPublisher,
-                       VagaRecomendacaoService recomendacaoService, PlatformTransactionManager transactionManager, TipoDeEtapaRepository tipoDeEtapaRepository) {
+                       VagaRecomendacaoService recomendacaoService, PlatformTransactionManager transactionManager,
+                       TipoDeEtapaRepository tipoDeEtapaRepository, CompanyMemberService companyMemberService) {
         this.vagaRepository = vagaRepository;
         this.companyProfileRepository = companyProfileRepository;
         this.geoCodingService = geoCodingService;
         this.eventPublisher = eventPublisher;
         this.recomendacaoService = recomendacaoService;
         this.tipoDeEtapaRepository = tipoDeEtapaRepository;
+        this.companyMemberService = companyMemberService;
         if (transactionManager != null) {
             this.readOnlyTx = new TransactionTemplate(transactionManager);
             this.readOnlyTx.setReadOnly(true);
@@ -75,13 +78,11 @@ public class VagaService {
     }
 
     @Transactional
-    public VagaResponse createVaga(CreateVagaDto dto) {
-
-        CompanyProfile empresa = companyProfileRepository.findById(dto.companyProfileId())
-                .orElseThrow(() -> new BusinessException(
-                        HttpStatus.NOT_FOUND,
-                        "Empresa não encontrada com o id: " + dto.companyProfileId()
-                ));
+    public VagaResponse createVaga(UUID usuarioId, CreateVagaDto dto) {
+        CompanyProfile empresa = companyMemberService.pegarCompanyPeloUserId(usuarioId);
+        if (dto.companyProfileId() != null && !dto.companyProfileId().equals(empresa.getId())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "A empresa informada não pertence à conta autenticada");
+        }
 
         var dtoAdress = geoCodingService.retornarEndereco(dto.latitude(), dto.longitude());
         
@@ -230,13 +231,8 @@ public class VagaService {
     }
 
     @Transactional
-    public VagaResponse updateVaga(UUID id, UpdateVaga dto) {
-
-        var vaga = vagaRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(
-                        HttpStatus.NOT_FOUND,
-                        "Vaga não encontrada"
-                ));
+    public VagaResponse updateVaga(UUID usuarioId, UUID id, UpdateVaga dto) {
+        var vaga = buscarVagaDaEmpresa(usuarioId, id);
 
         if (dto.titulo() != null && !dto.titulo().isBlank()) {
             vaga.setTitulo(dto.titulo());
@@ -293,15 +289,14 @@ public class VagaService {
     }
 
     @Transactional
-    public void deleteVaga(UUID id) {
+    public void deleteVaga(UUID usuarioId, UUID id) {
+        vagaRepository.delete(buscarVagaDaEmpresa(usuarioId, id));
+    }
 
-        var vaga = vagaRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(
-                        HttpStatus.NOT_FOUND,
-                        "Vaga não encontrada"
-                ));
-
-        vagaRepository.delete(vaga);
+    private Vaga buscarVagaDaEmpresa(UUID usuarioId, UUID vagaId) {
+        UUID empresaId = companyMemberService.pegarCompanyPeloUserId(usuarioId).getId();
+        return vagaRepository.findByIdAndEmpresaId(vagaId, empresaId)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Vaga não encontrada"));
     }
 
     public List<VagaResponse> pegarVagasPorRaio(Double latitude, Double longitude, Double raioKm){    

@@ -44,10 +44,9 @@ public class VagaController {
     // CRIAR UMA VAGA
     @PostMapping
     public ResponseEntity<VagaResponse> createVaga(
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CreateVagaDto dto) {
-
-        System.out.println("Teste");
-        var vaga = vagaService.createVaga(dto);
+        var vaga = vagaService.createVaga(UUID.fromString(jwt.getSubject()), dto);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -114,10 +113,11 @@ public class VagaController {
     // ATUALIZAR UMA VAGA
     @PutMapping("/{id}")
     public ResponseEntity<VagaResponse> updateVaga(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateVaga dto) {
 
-        var vaga = vagaService.updateVaga(id, dto);
+        var vaga = vagaService.updateVaga(UUID.fromString(jwt.getSubject()), id, dto);
 
         return ResponseEntity.ok(vaga);
     }
@@ -125,9 +125,10 @@ public class VagaController {
     // DELETAR UMA VAGA
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteVaga(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID id) {
 
-        vagaService.deleteVaga(id);
+        vagaService.deleteVaga(UUID.fromString(jwt.getSubject()), id);
 
         return ResponseEntity.noContent().build();
     }

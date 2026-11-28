@@ -1,6 +1,7 @@
 package com.unisal.selectaapi.vagas.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,6 +16,8 @@ public interface VagaRepository extends JpaRepository<Vaga, UUID>, JpaSpecificat
 
     @EntityGraph(attributePaths = "etapas")
     List<Vaga> findByEmpresaId(UUID companyProfileId);
+
+    Optional<Vaga> findByIdAndEmpresaId(UUID id, UUID companyProfileId);
 
     //consulta banco com filtro de raio
     @Query(value = """

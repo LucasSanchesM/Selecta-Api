@@ -96,7 +96,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/resend-code").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/refresh-token").permitAll()
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                        .requestMatchers("/vagas/**").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/internal/recomendacao").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/vagas", "/vagas/**").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/vagas", "/vagas/**").permitAll()
+                        .requestMatchers("/vagas", "/vagas/**").hasAuthority("SCOPE_COMPANY")
                         // Handshake do WebSocket: a autenticação acontece no frame STOMP CONNECT
                         // (ver StompAuthChannelInterceptor), não aqui.
                         .requestMatchers("/ws", "/ws/**").permitAll()

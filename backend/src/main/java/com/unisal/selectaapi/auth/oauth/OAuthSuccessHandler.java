@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 
 import com.unisal.selectaapi.auth.service.AuthService;
 import com.unisal.selectaapi.auth.service.OAuthProviderService;
+import com.unisal.selectaapi.candidate.service.CandidateProfileService;
 import com.unisal.selectaapi.exception.BusinessException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,14 +30,17 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(OAuthSuccessHandler.class);
     private final Map<String, OAuthProviderService> providerServices;
     private final AuthService authService;
+    private final CandidateProfileService candidateProfileService;
     private final String frontendUrl;
 
     public OAuthSuccessHandler(
             Map<String, OAuthProviderService> providerServices,
             AuthService authService,
+            CandidateProfileService candidateProfileService,
             @Value("${app.frontend-url}") String frontendUrl) {
         this.providerServices = providerServices;
         this.authService = authService;
+        this.candidateProfileService = candidateProfileService;
         this.frontendUrl = frontendUrl;
     }
 
@@ -59,11 +63,15 @@ public class OAuthSuccessHandler implements AuthenticationSuccessHandler {
         try {
 
             var user = providerService.authenticateCandidate(oidcUser);
+            // novo = primeiro acesso: o perfil acabou de ser criado. O front usa essa
+            // flag para levar à tela de boas-vindas em vez do dashboard.
+            boolean novo = candidateProfileService.ensureProfileWithAvatar(user);
             var token = authService.issueToken(user);
 
             String fragment = "token=" + URLEncoder.encode(token.tokenJwt(), StandardCharsets.UTF_8)
                     + "&refresh=" + URLEncoder.encode(token.refreshToken(), StandardCharsets.UTF_8)
-                    + "&expires=" + token.expiresInJwt();
+                    + "&expires=" + token.expiresInJwt()
+                    + (novo ? "&novo=1" : "");
 
             invalidateSession(request);
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");

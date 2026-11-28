@@ -38,8 +38,12 @@ public class LinkedInOAuthService implements OAuthProviderService{
 
         var linkedAccount = userRepository.findByLinkedinSubject(subject);
         if (linkedAccount.isPresent()) {
-            ensureCandidate(linkedAccount.get());
-            return linkedAccount.get();
+            User user = linkedAccount.get();
+            ensureCandidate(user);
+            if (fillAvatarIfMissing(user, linkedInUser)) {
+                return userRepository.save(user);
+            }
+            return user;
         }
 
         String email = requiredClaim(linkedInUser.getEmail(),
@@ -62,6 +66,7 @@ public class LinkedInOAuthService implements OAuthProviderService{
                 user.setActive(true);
                 verificationCodeService.removeCode(user);
             }
+            fillAvatarIfMissing(user, linkedInUser);
             return userRepository.save(user);
         }
 
@@ -73,7 +78,22 @@ public class LinkedInOAuthService implements OAuthProviderService{
         user.setRole(UserRole.CANDIDATE.name());
         user.setActive(true);
         user.setLinkedinSubject(subject);
+        fillAvatarIfMissing(user, linkedInUser);
         return userRepository.save(user);
+    }
+
+    /**
+     * Copia a foto de perfil do LinkedIn (claim "picture") para o usuário,
+     * somente se ele ainda não tiver avatar. Retorna true se alterou o usuário.
+     */
+    private boolean fillAvatarIfMissing(User user, OidcUser linkedInUser) {
+        String picture = linkedInUser.getPicture();
+        if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank())
+                && picture != null && !picture.isBlank()) {
+            user.setAvatarUrl(picture.trim());
+            return true;
+        }
+        return false;
     }
 
     private void ensureCandidate(User user) {
