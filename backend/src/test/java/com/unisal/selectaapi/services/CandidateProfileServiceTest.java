@@ -1033,7 +1033,7 @@ public class CandidateProfileServiceTest {
                                     "Tech Solutions",
                                     "Desenvolvedor Backend Junior",
                                     "Responsável pelo desenvolvimento e manutenção de APIs REST utilizando Spring Boot",
-                                    Instant.now(),
+                                    LocalDate.now(),
                                     null,
                                     true);
         }
@@ -1116,7 +1116,7 @@ public class CandidateProfileServiceTest {
             "EmpresaNova",
             "DesenvolvedorNovo",
             "Responsável pelo desenvolvimento e manutenção de APIs REST utilizando Spring Boot",
-            Instant.now(),
+            LocalDate.now(),
             null,
             true
             );

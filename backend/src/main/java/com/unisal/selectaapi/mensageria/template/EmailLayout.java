@@ -1,11 +1,5 @@
 package com.unisal.selectaapi.mensageria.template;
 
-/**
- * Blocos de HTML compartilhados pelos e-mails. Segue o mesmo padrão visual do e-mail de
- * código de verificação: logo centralizado, cartão principal, cartão "Não reconhece isto?"
- * e rodapé. Tudo é baseado em tabelas e estilos inline para funcionar em Gmail, Outlook e
- * clientes móveis.
- */
 public final class EmailLayout {
 
     private static final String FONTE = "Arial, Helvetica, sans-serif";
